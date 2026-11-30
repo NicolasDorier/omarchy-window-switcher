@@ -13,7 +13,11 @@ Alt-Shift-Tab starts from the end. Releasing Alt promotes only the final
 selection while preserving the relative order of every other window.
 
 One `session` table contains the frozen history, selection, direction, origin,
-and monitor. A `nil` session means Alt-Tab is inactive.
+and monitor, plus shortcut labels keyed by window address. A `nil` session
+means Alt-Tab is inactive. Physical Alt-letter bindings (including Shift
+variants) are enabled only during a session, without changing submaps.
+Letters use the same asynchronous preview pipeline as Tab and never commit
+the session. Address-based assignments survive row removals without reuse.
 
 The switcher has no knowledge of floating-terminal tags or parking workspaces.
 Callers can inject an asynchronous `prepare_focus(window, callback)` function
@@ -45,7 +49,8 @@ selected zero-based index, and visible windows:
   "windows": [
     {
       "title": "Terminal",
-      "className": "com.mitchellh.ghostty"
+      "className": "com.mitchellh.ghostty",
+      "shortcut": ""
     }
   ]
 }

@@ -11,6 +11,10 @@ function M.setup(options)
 
 	local LEFT_ALT = 64
 	local RIGHT_ALT = 108
+	local shortcut_letters = "QWERTASDFZXCV"
+	-- XKB keycodes keep these shortcuts on physical QWERTY positions.
+	local shortcut_keycodes = { 24, 25, 26, 27, 28, 38, 39, 40, 41, 52, 53, 54, 55 }
+	local shortcut_bindings = {}
 	local order = {}
 	local session
 	local alt_origin_address
@@ -95,6 +99,11 @@ function M.setup(options)
 	end
 
 	local function close_overlay()
+		for _, binding in pairs(shortcut_bindings) do
+			if tostring(binding) ~= "HL.Keybind(expired)" then
+				binding:set_enabled(false)
+			end
+		end
 		write_state('{"version":1,"open":false}')
 	end
 
@@ -111,7 +120,9 @@ function M.setup(options)
 			if window then
 				table.insert(
 					rows,
-					'{"title":' .. json_string(window.title) .. ',"className":' .. json_string(window.class) .. "}"
+					'{"title":' .. json_string(window.title)
+						.. ',"className":' .. json_string(window.class)
+						.. ',"shortcut":' .. json_string(session.shortcuts[address]) .. "}"
 				)
 				if index == session.index then
 					selected_index = #rows - 1
@@ -295,6 +306,43 @@ function M.setup(options)
 		}
 	end
 
+	local function select_shortcut(letter)
+		if not session or finalizing then
+			return
+		end
+		for index, address in ipairs(session.history) do
+			if session.shortcuts[address] == letter and get_window(address) then
+				session.index = index
+				focus_selection(session)
+				safely_publish_overlay()
+				return
+			end
+		end
+	end
+
+	local function enable_shortcuts()
+		session.shortcuts = {}
+		for index, address in ipairs(session.history) do
+			if index > 1 and index <= #shortcut_letters + 1 then
+				session.shortcuts[address] = shortcut_letters:sub(index - 1, index - 1)
+			end
+		end
+		for index, keycode in ipairs(shortcut_keycodes) do
+			local letter = shortcut_letters:sub(index, index)
+			for _, modifiers in ipairs({ "ALT", "ALT + SHIFT" }) do
+				local chord = modifiers .. " + code:" .. keycode
+				local binding = shortcut_bindings[chord]
+				if not binding or tostring(binding) == "HL.Keybind(expired)" then
+					binding = hl.bind(chord, function()
+						select_shortcut(letter)
+					end)
+					shortcut_bindings[chord] = binding
+				end
+				binding:set_enabled(true)
+			end
+		end
+	end
+
 	local function switch_by_history(direction)
 		if finalizing then
 			return
@@ -305,6 +353,7 @@ function M.setup(options)
 			if not session then
 				return
 			end
+			enable_shortcuts()
 		else
 			session.index = ((session.index - 1 + direction) % #session.history) + 1
 			session.direction = direction

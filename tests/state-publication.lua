@@ -62,6 +62,9 @@ local environment = setmetatable({
 		end,
 	},
 	hl = {
+		bind = function()
+			return { set_enabled = function() end }
+		end,
 		unbind = function() end,
 		on = function(name, callback) events[name] = callback end,
 		get_windows = function() return { windows[1], windows[2] } end,

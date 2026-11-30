@@ -174,11 +174,26 @@ Item {
             radius: Math.max(1, Math.round(Style.cornerRadius / 2))
             color: selected ? root.selectedBackground : "transparent"
 
+            Text {
+              id: shortcutLabel
+              width: Style.space(20)
+              anchors.left: parent.left
+              anchors.leftMargin: Style.space(12)
+              anchors.verticalCenter: parent.verticalCenter
+              text: String(row.modelData.shortcut || "")
+              textFormat: Text.PlainText
+              horizontalAlignment: Text.AlignHCenter
+              color: row.selected ? root.selectedText : root.foreground
+              font.family: Style.font.menuFamily
+              font.pixelSize: Style.font.heading
+              font.weight: Font.Medium
+            }
+
             Image {
               id: appIcon
               width: Style.font.iconLarge
               height: width
-              anchors.left: parent.left
+              anchors.left: shortcutLabel.right
               anchors.leftMargin: Style.space(12)
               anchors.verticalCenter: parent.verticalCenter
               fillMode: Image.PreserveAspectFit

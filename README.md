@@ -9,6 +9,15 @@ The switcher freezes the current window history when Alt-Tab starts, previews
 each selection immediately, and promotes only the final selection when Alt is
 released. Alt-Shift-Tab cycles in reverse.
 
+While the switcher is open, hold Alt and press a key in `QWERTASDFZXCV` to
+select and preview its window; releasing Alt still commits the selection.
+These use physical QWERTY positions regardless of keyboard layout and also
+work with Shift held. Labels appear left of the icons: the first row is
+unassigned, rows 2–14 receive letters, and later rows remain unassigned.
+Assignments stay fixed until the switcher closes; closing a window retires its
+letter for that session. Unused letters do nothing while switching. Outside
+the switcher, normal Alt-letter shortcuts are unaffected.
+
 ## Requirements
 
 - Omarchy with the Quickshell overlay plugin system
@@ -60,6 +69,7 @@ omarchy plugin validate .
 qmllint -I /usr/share/omarchy/shell WindowSwitcher.qml
 luac -p hypr/window-switcher.lua
 lua tests/state-publication.lua
+lua tests/shortcuts.lua
 ```
 
 See [docs/architecture.md](docs/architecture.md) for the integration design,
