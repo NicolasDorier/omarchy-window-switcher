@@ -57,10 +57,12 @@ Outside an Alt-Tab session, the file contains:
 {"version":1,"open":false}
 ```
 
-The QML `FileView` watches this file and updates the overlay on each write. An
-invalid or partial document closes the overlay instead of leaving stale state
-visible. The overlay is click-through, appears only on the origin monitor, and
-uses Omarchy's current menu colors, spacing, typography, and borders.
+The writer stages each update in a sibling temporary file, then atomically
+renames it over the published file. This prevents the QML `FileView` watcher
+from reading a partial document and briefly closing the overlay while Alt is
+still held. Invalid documents still close the overlay rather than leaving stale
+state visible. The overlay is click-through, appears only on the origin monitor,
+and uses Omarchy's current menu colors, spacing, typography, and borders.
 
 ## Window Icons
 
@@ -69,6 +71,11 @@ window class. Brave tabs whose titles identify Gmail or GitHub use the bundled
 site icons.
 
 ## Reloading
+
+`setup` registers handlers without writing runtime state: Omarchy also evaluates
+the Lua config with stubbed Hyprland APIs to discover keybindings. Clearing the
+overlay during that scan would hide an active Alt-Tab session. The real
+compositor's `config.reloaded` event clears any stale overlay after a reload.
 
 Hyprland automatically reloads Lua configuration changes. Validate a reload
 with:

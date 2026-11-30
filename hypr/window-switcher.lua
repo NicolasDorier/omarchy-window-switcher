@@ -79,10 +79,17 @@ function M.setup(options)
 
 	local function write_state(content)
 		pcall(function()
-			local file = io.open(state_path, "w")
+			-- FileView can reload as soon as a write starts. Replace the complete
+			-- document atomically so it never reads a truncated intermediate state.
+			local temporary_path = state_path .. ".tmp"
+			local file = io.open(temporary_path, "w")
 			if file then
-				file:write(content, "\n")
-				file:close()
+				local written = file:write(content, "\n")
+				local closed = file:close()
+				if written and closed then
+					os.rename(temporary_path, state_path)
+				end
+				os.remove(temporary_path)
 			end
 		end)
 	end
@@ -329,7 +336,9 @@ function M.setup(options)
 		close_overlay()
 	end
 
-	close_overlay()
+	-- Omarchy also evaluates this config in a stubbed Lua process to discover
+	-- keybindings. Only the real compositor's reload event may clear live state.
+	hl.on("config.reloaded", close_overlay)
 
 	o.bind("ALT + TAB", "Cycle windows by recent use", function()
 		switch_by_history(1)

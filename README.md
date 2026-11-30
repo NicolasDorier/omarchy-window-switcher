@@ -59,6 +59,7 @@ omarchy plugin remove nicolasdorier.window-switcher
 omarchy plugin validate .
 qmllint -I /usr/share/omarchy/shell WindowSwitcher.qml
 luac -p hypr/window-switcher.lua
+lua tests/state-publication.lua
 ```
 
 See [docs/architecture.md](docs/architecture.md) for the integration design,
