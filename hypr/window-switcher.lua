@@ -42,21 +42,22 @@ function M.setup(options)
 	end
 
 	local function workspace_selector(workspace)
-		if workspace.name:match("^%d+$") or workspace.name:match("^special:") then
-			return workspace.name
+		local name = workspace.addressable_name
+		if name:match("^%d+$") or name:match("^special:") then
+			return name
 		end
 
-		return "name:" .. workspace.name
+		return "name:" .. name
 	end
 
 	local function workspace_is_active(workspace)
 		local active = hl.get_active_workspace()
-		if active and active.id == workspace.id then
+		if active and active.addressable_name == workspace.addressable_name then
 			return true
 		end
 
 		local active_special = hl.get_active_special_workspace()
-		return active_special and active_special.id == workspace.id
+		return active_special and active_special.addressable_name == workspace.addressable_name
 	end
 
 	local function json_string(value)
