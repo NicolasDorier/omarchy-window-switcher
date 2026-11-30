@@ -71,7 +71,12 @@ Item {
 
   function iconSource(appClass, title) {
     var iconName = String(appClass || "")
-    var titleName = String(title || "").toLowerCase()
+    var windowTitle = String(title || "")
+    var titleName = windowTitle.toLowerCase()
+    if (windowTitle.indexOf("Hermes Agent -") === 0)
+      return Qt.resolvedUrl("icons/alfred.jpg")
+    if (windowTitle.indexOf("OC |") === 0 || windowTitle === "OpenCode")
+      return Qt.resolvedUrl("icons/opencode.svg")
     if (iconName.toLowerCase() === "brave-browser") {
       if (titleName.indexOf("gmail") !== -1)
         return Qt.resolvedUrl("icons/gmail.ico")
