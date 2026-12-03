@@ -464,7 +464,11 @@ function M.setup(options)
 		switch_by_history(1)
 	end)
 	o.bind(backward, (options.description or "Cycle windows by recent use") .. " in reverse", function()
-		switch_by_history(-1)
+		if not session and options.backward_fallback then
+			options.backward_fallback()
+		else
+			switch_by_history(-1)
+		end
 	end)
 
 	hl.on("window.active", function(window)

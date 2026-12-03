@@ -16,6 +16,7 @@ local function sessions(count, deferred)
 			shortcut_keycodes = { 24, 25, 26, 27, 28, 39, 40, 41, 52, 53, 54, 55 },
 			get_windows = function() return f.records end,
 			external_starts_recent = true,
+			backward_fallback = function() f.fallbacks = (f.fallbacks or 0) + 1 end,
 		}
 	end)
 end
@@ -36,6 +37,8 @@ end
 -- The current eligible process is skipped, previews don't become MRU, and
 -- committing a physical letter changes the next session's initial target.
 local f = sessions(4)
+f:press("SUPER + SHIFT + A")
+assert(f.fallbacks == 1 and not f.state, "closed switcher stole the normal reverse shortcut")
 open(f)
 assert(f.active == f.windows[2])
 f.events["window.active"](f.active)
@@ -45,6 +48,7 @@ assert(f.active == f.windows[3])
 f:press("SUPER + SHIFT + A")
 f:tick()
 assert(f.active == f.windows[2])
+assert(f.fallbacks == 1, "reverse cycling launched the closed-switcher action")
 f:press("SUPER + code:26")
 f:tick()
 assert(f.active == f.windows[4])
@@ -59,6 +63,9 @@ assert(f.active == f.windows[1], "previews reordered session MRU")
 assert(not f:press("SUPER + code:38"), "A's physical code conflicts with cycle key")
 release(f)
 assert(not f:press("SUPER + code:24"), "closed switcher consumed application input")
+f:press("SUPER + SHIFT + A")
+assert(f.fallbacks == 2 and f.state == '{"version":1,"open":false}',
+	"normal reverse shortcut was not restored after closing")
 
 -- From another application use the most recent session, including a singleton;
 -- with a current singleton (or no sessions) nothing is opened or focused.
@@ -76,7 +83,7 @@ open(f)
 assert(not f.state, "empty scope opened an overlay")
 f = sessions(3)
 f.active = { address = "browser" }
-open(f, true)
+open(f)
 assert(f.active == f.windows[1], "another application did not start at the most recent session")
 
 -- A process focused before its first scanner snapshot still has the correct
