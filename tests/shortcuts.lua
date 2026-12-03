@@ -1,4 +1,4 @@
-local function fixture(count, deferred)
+local function fixture(count, deferred, configure)
 	local f = { bindings = {}, events = {}, timers = {}, windows = {}, preparations = {} }
 	local workspace = { addressable_name = "1" }
 	for index = 1, count do
@@ -67,11 +67,13 @@ local function fixture(count, deferred)
 		},
 	}, { __index = _G })
 	local module = assert(loadfile(arg[1] or "hypr/window-switcher.lua", "t", environment))()
-	module.setup({
+	local options = {
 		prepare_focus = function(_, callback)
 			if deferred then table.insert(f.preparations, callback) else callback(true) end
 		end,
-	})
+	}
+	for key, value in pairs(configure and configure(f) or {}) do options[key] = value end
+	module.setup(options)
 	function f:press(chord)
 		local binding = self.bindings[chord]
 		if binding and binding.enabled then binding.callback(); return true end
@@ -99,6 +101,8 @@ local function fixture(count, deferred)
 	end
 	return f
 end
+
+if ... == "fixture" then return fixture end
 
 -- All thirteen physical positions, including Shift, select without closing.
 local codes = { 24, 25, 26, 27, 28, 38, 39, 40, 41, 52, 53, 54, 55 }

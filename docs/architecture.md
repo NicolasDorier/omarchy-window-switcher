@@ -4,8 +4,9 @@
 
 `hypr/window-switcher.lua` returns a module whose `setup` function owns the
 Alt-Tab bindings, MRU history, selection, and focus changes.
-`WindowSwitcher.qml` is a passive Omarchy overlay that only renders state; it
-does not capture keyboard or pointer input.
+`WindowSwitcher.qml` hosts passive `SwitcherSurface.qml` instances for normal
+windows and OpenCode sessions. Both only render state; neither captures keyboard
+or pointer input.
 
 When an Alt-Tab session starts, the Lua code freezes the current history with
 the active window first. Regular Alt-Tab selects the second entry, while
@@ -30,6 +31,28 @@ different window there is focused. Keeping those rules in their owning module
 prevents the switcher and terminal state machines from diverging.
 
 ## Runtime State
+
+### Scoped Controllers
+
+`setup` can configure another instance through `modifier`, `cycle_key`,
+`modifier_codes` (left/right raw XKB codes), `shortcut_letters`,
+`shortcut_keycodes`, `state_path`, and `description`. Defaults retain normal
+Alt-Tab behavior. `external_starts_recent` starts at the first scoped entry even
+when the initial chord is reversed and the origin is outside the scope.
+
+An optional `get_windows()` supplies window-shaped entries whose `address` is a
+stable identity, with `target` pointing to the actual Hyprland client.
+They supply `mapped`, `focus_history_id`, `title`, `class`, `workspace`, and
+`monitor`; optional `session_state` replaces the application icon with the
+session state indicator. This keeps multiple processes in one window distinct
+without changing the shared focus queue or lifecycle adapter.
+
+Scoped controllers refresh metadata and remove ineligible entries every 200 ms
+while open, without admitting new rows or changing shortcut assignments. Each
+instance owns its MRU and publishes to its own state file. The OpenCode adapter
+owns process validation and scanner decoding, not this controller.
+
+### Overlay Document
 
 The Lua code writes the current selection to:
 

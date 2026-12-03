@@ -70,7 +70,13 @@ qmllint -I /usr/share/omarchy/shell WindowSwitcher.qml
 luac -p hypr/window-switcher.lua
 lua tests/state-publication.lua
 lua tests/shortcuts.lua
+lua tests/session-switcher.lua
 ```
+
+The OpenCode Sessions plugin can configure a second controller for Super+A.
+Both overlays use `SwitcherSurface.qml`, so dimensions, scrim, scrolling, and
+passive input behavior stay identical. See its
+[setup guide](https://github.com/NicolasDorier/omarchy-opencode-sessions#readme).
 
 See [docs/architecture.md](docs/architecture.md) for the integration design,
 runtime state format, reload behavior, and troubleshooting.

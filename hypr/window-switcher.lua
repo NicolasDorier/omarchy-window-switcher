@@ -6,23 +6,35 @@ function M.setup(options)
 		callback(true, window)
 	end
 
-	hl.unbind("ALT + TAB")
-	hl.unbind("ALT + SHIFT + TAB")
+	local modifier = options.modifier or "ALT"
+	local cycle_key = options.cycle_key or "TAB"
+	local forward = modifier .. " + " .. cycle_key
+	local backward = modifier .. " + SHIFT + " .. cycle_key
+	hl.unbind(forward)
+	hl.unbind(backward)
 
-	local LEFT_ALT = 64
-	local RIGHT_ALT = 108
-	local shortcut_letters = "QWERTASDFZXCV"
+	local LEFT_MODIFIER = options.modifier_codes and options.modifier_codes[1] or 64
+	local RIGHT_MODIFIER = options.modifier_codes and options.modifier_codes[2] or 108
+	local shortcut_letters = options.shortcut_letters or "QWERTASDFZXCV"
 	-- XKB keycodes keep these shortcuts on physical QWERTY positions.
-	local shortcut_keycodes = { 24, 25, 26, 27, 28, 38, 39, 40, 41, 52, 53, 54, 55 }
+	local shortcut_keycodes = options.shortcut_keycodes or { 24, 25, 26, 27, 28, 38, 39, 40, 41, 52, 53, 54, 55 }
 	local shortcut_bindings = {}
 	local order = {}
 	local session
-	local alt_origin_address
+	local origin_address
 	local preparation_active = false
 	local queued_focus
 	local finalizing = false
-	local alt_keys_down = {}
-	local state_path = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/omarchy-window-switcher.json"
+	local modifier_keys_down = {}
+	local state_path = options.state_path or ((os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/omarchy-window-switcher.json")
+	local entries = {}
+	local focus_clock = 0
+	local entry_ranks = {}
+	local window_ranks = {}
+
+	local function target(window)
+		return options.get_windows and window.target or window
+	end
 
 	local function remove_address(list, address)
 		for index, candidate in ipairs(list or {}) do
@@ -36,12 +48,42 @@ function M.setup(options)
 	local function promote(address)
 		remove_address(order, address)
 		table.insert(order, 1, address)
+		if options.get_windows then
+			focus_clock = focus_clock + 1
+			entry_ranks[address] = focus_clock
+		end
 	end
 
 	local function get_window(address)
-		local window = address and hl.get_window("address:" .. address) or nil
+		local window
+		if options.get_windows then
+			window = entries[address]
+			-- Re-resolve the actual client after asynchronous lifecycle preparation.
+			local client = window and hl.get_window("address:" .. target(window).address)
+			if client and client.mapped then
+				window.target = client
+				window.workspace = client.workspace
+				window.monitor = client.monitor
+			else
+				return nil
+			end
+		else
+			window = address and hl.get_window("address:" .. address) or nil
+		end
 		if window and window.mapped then
 			return window
+		end
+	end
+
+	local function active_entry(active)
+		if not options.get_windows then
+			return active
+		end
+		for _, address in ipairs(order) do
+			local entry = get_window(address)
+			if entry and active and target(entry).address == active.address then
+				return entry
+			end
 		end
 	end
 
@@ -122,7 +164,8 @@ function M.setup(options)
 					rows,
 					'{"title":' .. json_string(window.title)
 						.. ',"className":' .. json_string(window.class)
-						.. ',"shortcut":' .. json_string(session.shortcuts[address]) .. "}"
+						.. ',"shortcut":' .. json_string(session.shortcuts[address])
+						.. (options.get_windows and window.session_state and (',"state":' .. json_string(window.session_state)) or "") .. "}"
 				)
 				if index == session.index then
 					selected_index = #rows - 1
@@ -151,8 +194,17 @@ function M.setup(options)
 	end
 
 	local function sync_order()
-		local windows = hl.get_windows({ mapped = true })
+		local windows = options.get_windows and options.get_windows() or hl.get_windows({ mapped = true })
+		if options.get_windows then
+			entries = {}
+			for _, window in ipairs(windows) do
+				entries[window.address] = window
+			end
+		end
 		table.sort(windows, function(left, right)
+			if options.get_windows and left.focus_history_id == right.focus_history_id then
+				return left.address < right.address
+			end
 			return left.focus_history_id < right.focus_history_id
 		end)
 
@@ -172,7 +224,23 @@ function M.setup(options)
 		end
 		for _, window in ipairs(windows) do
 			if eligible[window.address] then
-				table.insert(synced, window.address)
+				if options.get_windows then
+					-- A newly scanned process may have been focused before its
+					-- first snapshot arrived. Retain that observed focus rank,
+					-- rather than treating discovery time as MRU.
+					local rank = window_ranks[target(window).address] or -window.focus_history_id
+					entry_ranks[window.address] = rank
+					local position = #synced + 1
+					for index, address in ipairs(synced) do
+						if rank > (entry_ranks[address] or -math.huge) then
+							position = index
+							break
+						end
+					end
+					table.insert(synced, position, window.address)
+				else
+					table.insert(synced, window.address)
+				end
 			end
 		end
 		order = synced
@@ -199,7 +267,8 @@ function M.setup(options)
 		timer = hl.timer(function()
 			attempts = attempts + 1
 			local active = hl.get_active_window()
-			if active and active.address == request.address then
+			local selected = get_window(request.address)
+			if active and selected and active.address == target(selected).address then
 				timer:set_enabled(false)
 				finish_focus_request(request, true)
 			elseif attempts >= 20 or not get_window(request.address) then
@@ -217,7 +286,7 @@ function M.setup(options)
 			return
 		end
 
-		prepare_focus(selected, function(ready)
+		prepare_focus(target(selected), function(ready)
 			if not ready then
 				finish_focus_request(request, false)
 				return
@@ -232,7 +301,7 @@ function M.setup(options)
 			if not workspace_is_active(current.workspace) then
 				hl.dispatch(hl.dsp.focus({ workspace = workspace_selector(current.workspace) }))
 			end
-			hl.dispatch(hl.dsp.focus({ window = current }))
+			hl.dispatch(hl.dsp.focus({ window = target(current) }))
 			hl.dispatch(hl.dsp.window.bring_to_top())
 			wait_for_focus(request)
 		end)
@@ -269,7 +338,9 @@ function M.setup(options)
 
 	local function begin_session(direction)
 		sync_order()
-		local active = get_window(alt_origin_address) or hl.get_active_window()
+		local origin = origin_address and hl.get_window("address:" .. origin_address)
+		if not origin or not origin.mapped then origin = hl.get_active_window() end
+		local active = active_entry(origin)
 		if active then
 			promote(active.address)
 			if #order < 2 then
@@ -296,10 +367,10 @@ function M.setup(options)
 			return nil
 		end
 
-		local monitor = hl.get_active_monitor()
+		local monitor = origin and origin.monitor or hl.get_active_monitor()
 		return {
 			history = { table.unpack(order) },
-			index = direction == 1 and 1 or #order,
+			index = (direction == 1 or options.external_starts_recent) and 1 or #order,
 			direction = direction,
 			monitor = monitor and monitor.name or "",
 			origin = nil,
@@ -329,7 +400,7 @@ function M.setup(options)
 		end
 		for index, keycode in ipairs(shortcut_keycodes) do
 			local letter = shortcut_letters:sub(index, index)
-			for _, modifiers in ipairs({ "ALT", "ALT + SHIFT" }) do
+			for _, modifiers in ipairs({ modifier, modifier .. " + SHIFT" }) do
 				local chord = modifiers .. " + code:" .. keycode
 				local binding = shortcut_bindings[chord]
 				if not binding or tostring(binding) == "HL.Keybind(expired)" then
@@ -389,22 +460,28 @@ function M.setup(options)
 	-- keybindings. Only the real compositor's reload event may clear live state.
 	hl.on("config.reloaded", close_overlay)
 
-	o.bind("ALT + TAB", "Cycle windows by recent use", function()
+	o.bind(forward, options.description or "Cycle windows by recent use", function()
 		switch_by_history(1)
 	end)
-	o.bind("ALT + SHIFT + TAB", "Cycle windows by recent use in reverse", function()
+	o.bind(backward, (options.description or "Cycle windows by recent use") .. " in reverse", function()
 		switch_by_history(-1)
 	end)
 
 	hl.on("window.active", function(window)
 		if not session and not preparation_active and not finalizing and window then
-			promote(window.address)
+			if options.get_windows then
+				focus_clock = focus_clock + 1
+				window_ranks[window.address] = focus_clock
+				sync_order()
+			end
+			local entry = active_entry(window)
+			if entry then promote(entry.address) end
 		end
 	end)
 
-	hl.on("window.close", function(window)
-		local address = window.address
+	local function remove_window(address)
 		remove_address(order, address)
+		entry_ranks[address] = nil
 		if not session then
 			return
 		end
@@ -434,22 +511,52 @@ function M.setup(options)
 		else
 			safely_publish_overlay()
 		end
+	end
+
+	hl.on("window.close", function(window)
+		if options.get_windows then
+			window_ranks[window.address] = nil
+			local removed = {}
+			for address, entry in pairs(entries) do
+				if target(entry).address == window.address then table.insert(removed, address) end
+			end
+			for _, address in ipairs(removed) do
+				entries[address] = nil
+				remove_window(address)
+			end
+		else
+			remove_window(window.address)
+		end
 	end)
 
-	-- Raw releases reliably end a session even when ALT+TAB consumes the keypress.
+	if options.get_windows then
+		-- Refresh metadata without admitting new rows or reassigning letters.
+		hl.timer(function()
+			if not session then return end
+			sync_order()
+			local removed = {}
+			for _, address in ipairs(session.history) do
+				if not get_window(address) then table.insert(removed, address) end
+			end
+			for _, address in ipairs(removed) do remove_window(address) end
+			safely_publish_overlay()
+		end, { timeout = 200, type = "repeat" })
+	end
+
+	-- Raw releases end a session even when the cycle binding consumes the press.
 	hl.on("input.keyboard.key", function(keycode, _, key_state)
-		if keycode ~= LEFT_ALT and keycode ~= RIGHT_ALT then
+		if keycode ~= LEFT_MODIFIER and keycode ~= RIGHT_MODIFIER then
 			return
 		end
 
-		if key_state ~= 0 and not alt_keys_down[LEFT_ALT] and not alt_keys_down[RIGHT_ALT] then
+		if key_state ~= 0 and not modifier_keys_down[LEFT_MODIFIER] and not modifier_keys_down[RIGHT_MODIFIER] then
 			local active = hl.get_active_window()
-			alt_origin_address = active and active.address or nil
+			origin_address = active and active.address or nil
 		end
-		alt_keys_down[keycode] = key_state ~= 0
-		if key_state == 0 and not alt_keys_down[LEFT_ALT] and not alt_keys_down[RIGHT_ALT] then
+		modifier_keys_down[keycode] = key_state ~= 0
+		if key_state == 0 and not modifier_keys_down[LEFT_MODIFIER] and not modifier_keys_down[RIGHT_MODIFIER] then
 			end_session()
-			alt_origin_address = nil
+			origin_address = nil
 		end
 	end)
 end
